@@ -1,0 +1,158 @@
+name: Horizon Minecraft 24-7 Node
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Start/chain unlimited 24/7 server or gracefully stop active node"
+        required: true
+        default: "start"
+        type: choice
+        options:
+          - start
+          - stop
+      cycle_minutes:
+        description: "Minutes per runner cycle before handover (350 = 5h50m, max safe under 360m)"
+        required: false
+        default: "350"
+        type: string
+  schedule:
+    # Auto-heal watchdog: checks every 30m and resurrects only if no runner is active
+    - cron: "*/30 * * * *"
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      should_run: ${{ steps.gate.outputs.should_run }}
+      has_resources_cache: ${{ steps.gate.outputs.has_resources_cache }}
+    steps:
+      - name: Check visibility, active runners & resource cache
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
+          REPO: ${{ github.repository }}
+          IS_PRIVATE: ${{ github.event.repository.private }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_ACTION: ${{ inputs.action }}
+          SERVER_ENABLED: ${{ vars.SERVER_ENABLED || 'true' }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$IS_PRIVATE" == "true" ]]; then
+            echo "::warning::Repository is currently PRIVATE (2,000 min/month cap ~33h). Switch repository visibility to PUBLIC in Settings for UNLIMITED (0 cap) 24/7 GitHub Actions minutes!"
+          else
+            echo "[preflight] Repository is PUBLIC -> Unlimited free GitHub Actions minutes enabled."
+          fi
+
+          if [[ "$INPUT_ACTION" == "stop" ]]; then
+            echo "[preflight] Stop requested — sending graceful cancel to active Horizon nodes..."
+            ids=$(gh run list -R "$REPO" -w "horizon-24-7.yml" -L 20 --json databaseId,status \
+              --jq ".[] | select((.status == \"in_progress\" or .status == \"queued\" or .status == \"waiting\") and (.databaseId != $CURRENT_RUN_ID)) | .databaseId")
+            for id in $ids; do
+              echo "[preflight] Cancelling run $id (triggers clean world save trap)..."
+              gh run cancel "$id" -R "$REPO" || true
+            done
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "has_resources_cache=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "${SERVER_ENABLED,,}" == "false" ]]; then
+            echo "[preflight] Repository variable SERVER_ENABLED=false; skipping start."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "has_resources_cache=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          active_count=$(gh run list -R "$REPO" -w "horizon-24-7.yml" -L 20 --json databaseId,status \
+            --jq "[.[] | select((.status == \"in_progress\" or .status == \"queued\" or .status == \"waiting\" or .status == \"pending\") and (.databaseId != $CURRENT_RUN_ID))] | length")
+
+          if [[ "$EVENT_NAME" == "schedule" && "$active_count" -gt 0 ]]; then
+            echo "[preflight] Active Horizon node already running ($active_count active/queued). Watchdog idle."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "has_resources_cache=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          has_res="false"
+          if gh release view "state-cache" -R "$REPO" --json assets --jq '.assets[].name' 2>/dev/null | grep -q '^resources-.*\.tar\.zst\.enc$'; then
+            has_res="true"
+            echo "[preflight] Encrypted resources cache detected -> skipping Java 25 install for fast ~12s Rust boot."
+          fi
+
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
+          echo "has_resources_cache=$has_res" >> "$GITHUB_OUTPUT"
+
+  horizon-node:
+    needs: preflight
+    if: needs.preflight.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    concurrency:
+      group: horizon-mc-24-7-active-node
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure system dependencies
+        run: |
+          command -v zstd >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq zstd)
+          chmod +x scripts/*.sh scripts/*.py
+
+      - name: Set up Temurin Java 25 (first-run bootstrap only)
+        if: needs.preflight.outputs.has_resources_cache != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "25"
+
+      - name: Run Horizon 24/7 Supervisor
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
+          STATE_PASSPHRASE: ${{ secrets.STATE_PASSPHRASE }}
+          PLAYIT_SECRET: ${{ secrets.PLAYIT_SECRET }}
+          MAX_RUNTIME_MINUTES: ${{ inputs.cycle_minutes || '350' }}
+          BACKUP_INTERVAL_MINUTES: ${{ vars.BACKUP_INTERVAL_MINUTES || '15' }}
+          MC_MOTD: ${{ vars.MC_MOTD || 'Horizon 26.3 Rust Server 24/7' }}
+          MC_MAX_PLAYERS: ${{ vars.MC_MAX_PLAYERS || '20' }}
+          MC_ONLINE_MODE: ${{ vars.MC_ONLINE_MODE || 'false' }}
+          MC_WHITELIST: ${{ vars.MC_WHITELIST || 'auto' }}
+          MC_OP_PLAYERS: ${{ vars.MC_OP_PLAYERS || '' }}
+          MC_PLAYERS: ${{ vars.MC_PLAYERS || '' }}
+          MC_GAMEMODE: ${{ vars.MC_GAMEMODE || 'survival' }}
+          MC_DIFFICULTY: ${{ vars.MC_DIFFICULTY || 'normal' }}
+          MC_SEED: ${{ vars.MC_SEED || '' }}
+          MC_VIEW_DISTANCE: ${{ vars.MC_VIEW_DISTANCE || '10' }}
+          MC_SIM_DISTANCE: ${{ vars.MC_SIM_DISTANCE || '10' }}
+        run: |
+          bash scripts/run_supervisor.sh
+
+      - name: Chain successor 24/7 runner & prune old logs
+        if: success() && (vars.SERVER_ENABLED != 'false')
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          REPO: ${{ github.repository }}
+          NEXT_CYCLE: ${{ inputs.cycle_minutes || '350' }}
+        run: |
+          if [[ -z "${GH_TOKEN:-}" ]]; then
+            echo "WARNING: GH_PAT secret is not set; relying on 30-min cron watchdog instead of instant self-chain."
+            exit 0
+          fi
+          echo "[handover] Dispatching successor 350m Horizon runner on $REPO..."
+          gh workflow run "horizon-24-7.yml" -R "$REPO" -f action=start -f cycle_minutes="$NEXT_CYCLE"
+
+          # Keep Actions history clean on long-running 24/7 Public repos (retain latest 10 completed runs)
+          old_runs=$(gh run list -R "$REPO" -w "horizon-24-7.yml" --status completed -L 40 --json databaseId \
+            --jq '.[10:][].databaseId' 2>/dev/null || true)
+          for rid in $old_runs; do
+            gh api -X DELETE "repos/$REPO/actions/runs/$rid" >/dev/null 2>&1 || true
+          done

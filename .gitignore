@@ -1,0 +1,12 @@
+# Runtime & local state (never commit world or tokens to public git history)
+server-data/
+.mc-cache/
+.local-secrets.txt
+*.tar.zst
+*.tar.zst.enc
+playit-linux-amd64
+playitd-linux-amd64
+playit.toml
+.horizon/
+__pycache__/
+*.pyc

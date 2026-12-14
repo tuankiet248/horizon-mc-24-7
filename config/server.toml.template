@@ -1,0 +1,47 @@
+# Horizon Dedicated Server (Minecraft Java Edition 26.3 - Native Rust Engine)
+# Docs: https://github.com/horizon-rust/horizon/blob/main/docs/hosting.md
+
+[server]
+motd = "__MC_MOTD__"
+port = 25565
+bind = ""
+max_players = __MC_MAX_PLAYERS__
+online_mode = __MC_ONLINE_MODE__
+whitelist = __MC_WHITELIST__
+enforce_whitelist = false
+view_distance = __MC_VIEW_DISTANCE__
+simulation_distance = __MC_SIM_DISTANCE__
+max_view_distance = 32
+
+[world]
+name = "world"
+seed = "__MC_SEED__"
+game_mode = "__MC_GAMEMODE__"
+difficulty = "__MC_DIFFICULTY__"
+hardcore = false
+level_type = "minecraft:normal"
+generator_settings = "{}"
+generate_structures = true
+
+[properties]
+spawn-protection = 0
+horizon-pregen = true
+horizon-lod-distance = 128
+
+[engine]
+path = ""
+resources = ""
+restart_on_crash = true
+low_memory = false
+parallel_tick = true
+
+[proxy]
+enabled = true
+hold_seconds = 60
+
+[backups]
+every = "2h"
+keep = 3
+
+[panel]
+bind = "127.0.0.1:8130"
