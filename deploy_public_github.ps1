@@ -142,21 +142,42 @@ function Set-GhVariable($Name, $Val) {
 Set-GhVariable "SERVER_ENABLED" "true"
 if ($OpPlayers) { Set-GhVariable "MC_OP_PLAYERS" $OpPlayers }
 
-# 4. Guide pasting the 3 Secrets once, then trigger 24/7 workflow immediately
-$SecretsUrl = "https://github.com/$Owner/$Repo/settings/secrets/actions"
-Write-Host ""
-Write-Host "==================================================================" -ForegroundColor Cyan
-Write-Host "BUOC CUOI: Bam 'New repository secret' them 3 bien tai trang sap mo:" -ForegroundColor Yellow
-Write-Host "  1. Name: PLAYIT_SECRET"
-Write-Host "     Secret: $Playit"
-Write-Host "  2. Name: STATE_PASSPHRASE"
-Write-Host "     Secret: $Passphrase"
-Write-Host "  3. Name: GH_PAT"
-Write-Host "     Secret: $Pat"
-Write-Host "==================================================================" -ForegroundColor Cyan
-Start-Process $SecretsUrl
+# 4. Check if the 3 Secrets are already configured; if so, skip browser prompt & auto-restart node!
+$NeedSecretsPrompt = $true
+try {
+    $ExistingSecrets = Invoke-RestMethod -Method Get -Uri "https://api.github.com/repos/$Owner/$Repo/actions/secrets" -Headers $Headers
+    $Names = @($ExistingSecrets.secrets | ForEach-Object { $_.name })
+    if (($Names -contains "PLAYIT_SECRET") -and ($Names -contains "STATE_PASSPHRASE") -and ($Names -contains "GH_PAT")) {
+        $NeedSecretsPrompt = $false
+        Write-Host "[OK] Da phat hien du 3 Secrets (PLAYIT_SECRET, STATE_PASSPHRASE, GH_PAT) tren GitHub!" -ForegroundColor Green
+    }
+} catch {}
 
-Read-Host "Sau khi luu xong 3 Secrets tren web, nhan ENTER de KHOI CHAY SERVER 24/7 NGAY"
+if ($NeedSecretsPrompt) {
+    $SecretsUrl = "https://github.com/$Owner/$Repo/settings/secrets/actions"
+    Write-Host ""
+    Write-Host "==================================================================" -ForegroundColor Cyan
+    Write-Host "BUOC CUOI: Bam 'New repository secret' them 3 bien tai trang sap mo:" -ForegroundColor Yellow
+    Write-Host "  1. Name: PLAYIT_SECRET"
+    Write-Host "     Secret: $Playit"
+    Write-Host "  2. Name: STATE_PASSPHRASE"
+    Write-Host "     Secret: $Passphrase"
+    Write-Host "  3. Name: GH_PAT"
+    Write-Host "     Secret: $Pat"
+    Write-Host "==================================================================" -ForegroundColor Cyan
+    Start-Process $SecretsUrl
+    Read-Host "Sau khi luu xong 3 Secrets tren web, nhan ENTER de KHOI CHAY SERVER 24/7 NGAY"
+}
+
+# Cancel any previous in-progress runs before starting the updated runner
+try {
+    $ActiveRuns = Invoke-RestMethod -Method Get -Uri "https://api.github.com/repos/$Owner/$Repo/actions/runs?status=in_progress" -Headers $Headers
+    foreach ($ar in $ActiveRuns.workflow_runs) {
+        Write-Host "[GitHub] Dang dung Run cu #$($ar.run_number) de khoi dong ban cap nhat..." -ForegroundColor Yellow
+        Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$Owner/$Repo/actions/runs/$($ar.id)/cancel" -Headers $Headers | Out-Null
+    }
+    if ($ActiveRuns.workflow_runs.Count -gt 0) { Start-Sleep -Seconds 5 }
+} catch {}
 
 $DispatchBody = @{
     ref    = "main"

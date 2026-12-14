@@ -205,10 +205,27 @@ start_playit() {
   clean_secret="${clean_secret#SECRET_KEY=}"
   clean_secret="$(printf '%s' "$clean_secret" | tr -d '[:space:]')"
   if [[ -n "$clean_secret" ]]; then
-    "$PLAYITD_BIN" --secret="$clean_secret" --platform-docker --cert-dir="$SERVER_DIR/.playit-certs" \
+    rm -f "/tmp/playitd-horizon.sock"
+    "$PLAYITD_BIN" \
+      --secret="$clean_secret" \
+      --platform-docker \
+      --socket-path="/tmp/playitd-horizon.sock" \
+      --cert-dir="$SERVER_DIR/.playit-certs" \
       > "$SERVER_DIR/logs/playit.log" 2>&1 &
     PLAYIT_PID=$!
-    log "playitd tunnel active (PID $PLAYIT_PID)."
+    sleep 2
+    if kill -0 "$PLAYIT_PID" 2>/dev/null; then
+      log "playitd tunnel active (PID $PLAYIT_PID)."
+    else
+      log "WARNING: playitd exited early; falling back to official playit-agent:2.1 container..."
+      if command -v docker >/dev/null 2>&1; then
+        docker rm -f playit-horizon >/dev/null 2>&1 || true
+        docker run -d --name playit-horizon --restart unless-stopped --net=host \
+          -e "SECRET_KEY=$clean_secret" ghcr.io/playit-cloud/playit-agent:2.1 >/dev/null
+        PLAYIT_PID=""
+        log "playit-agent:2.1 Docker container active."
+      fi
+    fi
   else
     log "ERROR: PLAYIT_SECRET secret is missing. Generate a Docker Agent key at https://playit.gg/account/setup/wizard/new-account/docker/docker-name"
     exit 1
