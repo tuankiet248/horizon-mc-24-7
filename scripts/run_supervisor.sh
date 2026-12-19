@@ -25,6 +25,7 @@ STATE_ITEMS=(
   banned-players.json
   banned-ips.json
   usercache.json
+  managed-players.json
   config
   horizon-mod-data
   logs
@@ -183,6 +184,9 @@ PY
   fi
 fi
 
+# Apply dashboard changes to restored worlds as well as newly created servers.
+python3 "$REPO_ROOT/scripts/apply_server_settings.py" "$SERVER_DIR"
+
 # 4. Launch playitd v2.1+ Tunnel Daemon (never dump tunnel address to public GitHub Actions logs)
 PLAYITD_BIN="$REPO_ROOT/playitd-linux-amd64"
 if [[ ! -x "$PLAYITD_BIN" ]]; then
@@ -251,6 +255,10 @@ if ! horizon-server --dir "$SERVER_DIR" status; then
   exit 1
 fi
 
+# Persist applied operator/whitelist settings without waiting for the first periodic checkpoint.
+horizon-server --dir "$SERVER_DIR" cmd "save-all flush" >/dev/null 2>&1 || true
+save_world_state || log "WARNING: Initial state upload failed; periodic checkpoint will retry."
+
 if [[ "$INTERACTIVE" == "--codespace" ]]; then
   log "Codespace mode active — Web panel link (port 8130):"
   horizon-server --dir "$SERVER_DIR" panel || true
@@ -268,6 +276,16 @@ while true; do
   sleep 30
   NOW_EPOCH="$(date +%s)"
   ELAPSED=$((NOW_EPOCH - START_EPOCH))
+
+  # A panel stop request gets the full save/upload window, without Actions' short cancellation timeout.
+  if [[ -n "${GITHUB_REPOSITORY:-}" && -n "${GH_TOKEN:-}" ]]; then
+    enabled="$(gh api "repos/$GITHUB_REPOSITORY/actions/variables/SERVER_ENABLED" --jq '.value' 2>/dev/null || true)"
+    if [[ "${enabled,,}" == "false" ]]; then
+      log "Management panel requested shutdown."
+      graceful_shutdown
+      exit 0
+    fi
+  fi
 
   if [[ -n "$PLAYIT_PID" ]] && ! kill -0 "$PLAYIT_PID" 2>/dev/null; then
     log "playit.gg exited; restarting tunnel..."

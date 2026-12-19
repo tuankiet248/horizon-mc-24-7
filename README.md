@@ -1,5 +1,18 @@
 # Horizon Minecraft 26.3 Server — 24/7 Vô Hạn Phút trên Public GitHub
 
+## Quản lý máy chủ binbeo
+
+Nhấp đúp **`Quan-Ly-Server.cmd`** (hoặc shortcut **`Quan ly Server Binbeo`** trên Desktop) để mở bảng quản lý tiếng Việt tại **http://127.0.0.1:8765**.
+
+- Xem địa chỉ vào game, trạng thái Minecraft thực tế, số người chơi và thời điểm sao lưu world.
+- Bật, tắt, khởi động lại; khi tắt sẽ lưu world và ngừng tự động bật lại.
+- Sửa tên máy chủ, OP, danh sách bạn bè, số người chơi, chế độ chơi và độ khó. **Lưu cài đặt**, rồi **Khởi động lại** để áp dụng vào world hiện tại.
+- Mở nhanh nhật ký GitHub Actions, bản sao lưu và tunnel playit.
+
+Bảng quản lý chạy trên máy Windows này bằng Python có sẵn, dùng đăng nhập GitHub của Git Credential Manager. Token không được gửi tới trình duyệt. Đóng bảng quản lý không tắt máy chủ trên GitHub. Các trường OP và bạn bè phản ánh danh sách cấu hình áp dụng khi khởi động; thay đổi thủ công trong game không tự đồng bộ ngược về bảng này.
+
+---
+
 Bộ repo tự động vận hành **`horizon-server`** ([`horizon-rust/horizon`](https://github.com/horizon-rust/horizon) — dedicated server Minecraft Java Edition **26.3** viết bằng **Rust**, không tốn JVM khi chạy game, hỗ trợ cả **Vanilla 26.3 client** và **Horizon client**) chạy **24/7 không giới hạn số phút/tháng** trên **Public GitHub Repository**.
 
 ---

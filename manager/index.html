@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Binbeo · Quản lý Minecraft</title>
+  <style>
+    :root{color-scheme:dark;--bg:#111512;--card:#1b211d;--line:#303c33;--text:#eff6ed;--muted:#9fac9f;--green:#b6f36a;--red:#ffb3a9}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 "Segoe UI",sans-serif}
+    main{max-width:1100px;margin:auto;padding:38px 26px 64px}header{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:30px}
+    .brand{font-weight:800;letter-spacing:2px;font-size:14px}.brand span{color:var(--green)}.eyebrow{color:var(--green);text-transform:uppercase;font-size:12px;letter-spacing:2px}
+    h1{font-size:clamp(30px,5vw,48px);line-height:1.2;letter-spacing:-1.6px;margin:12px 0}h2{font-size:18px;margin:0 0 18px}p{margin:6px 0;color:var(--muted)}a{color:var(--green);text-decoration:none}a:hover{text-decoration:underline}
+    .hero{padding:30px;border:1px solid var(--line);border-radius:20px;background:linear-gradient(125deg,#273724,#19221c);margin-bottom:18px}
+    .hero-top{display:flex;justify-content:space-between;gap:20px;align-items:start}.pill{white-space:nowrap;border:1px solid var(--line);background:#151c16;border-radius:30px;padding:6px 13px;font-size:13px}.pill.online{color:var(--green)}
+    .address{margin-top:22px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}.address code{font:600 clamp(14px,2vw,21px)/1.5 Consolas,monospace;overflow-wrap:anywhere}
+    button{font:600 14px "Segoe UI",sans-serif;background:#303b32;border:1px solid #475448;color:var(--text);padding:11px 17px;border-radius:10px;cursor:pointer;transition:background .15s}
+    button:hover{background:#435345}button.primary{background:var(--green);border-color:var(--green);color:#18240d}button.danger{color:var(--red)}button:disabled{opacity:.45;cursor:wait}
+    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:18px 0}.stat,.card{border:1px solid var(--line);background:var(--card);border-radius:16px;padding:22px}.stat small{color:var(--muted)}.stat strong{display:block;font-size:24px;margin-top:5px;letter-spacing:-.5px}
+    .columns{display:grid;grid-template-columns:1.3fr 1fr;gap:18px}.actions{display:flex;gap:10px;flex-wrap:wrap}.note{font-size:13px;margin-top:13px}.links{display:flex;gap:18px;flex-wrap:wrap;margin-top:18px;font-size:13px}
+    .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.wide{grid-column:1/-1}label{display:block;color:var(--muted);font-size:13px;margin-bottom:5px}
+    input,select{width:100%;font:15px "Segoe UI",sans-serif;color:var(--text);background:#121713;border:1px solid #3b473d;border-radius:9px;padding:11px 12px;outline:none}input:focus,select:focus{border-color:var(--green)}
+    form button{margin-top:18px}.card+.card{margin-top:18px}.run{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);font-size:13px}.run:last-child{border:0}.run span{color:var(--muted)}
+    #message{margin:0 0 18px;padding:13px 17px;border:1px solid #516a35;background:#23301d;border-radius:11px;overflow-wrap:anywhere}#message.error{border-color:#6d443c;background:#30201c;color:var(--red)}[hidden]{display:none!important}
+    footer{margin-top:24px;color:var(--muted);font-size:12px}dialog{max-width:430px;background:var(--card);border:1px solid var(--line);border-radius:16px;color:var(--text);padding:26px}dialog::backdrop{background:#0009}dialog .actions{margin-top:22px}
+    @media(max-width:760px){main{padding:24px 16px}.columns{grid-template-columns:1fr}.hero{padding:22px}.hero-top{display:block}.pill{display:inline-block;margin-top:15px}.stats{gap:8px}.stat{padding:14px}.stat strong{font-size:18px}.form-grid{grid-template-columns:1fr}.wide{grid-column:auto}header{align-items:start}}
+  </style>
+</head>
+<body>
+<main>
+  <header><div class="brand"><span>▪</span> BINBEO / MINECRAFT</div><a id="repoLink" href="https://github.com/tuankiet248/horizon-mc-24-7" target="_blank" rel="noopener">Mở GitHub ↗</a></header>
+  <section class="hero">
+    <div class="hero-top"><div><div class="eyebrow">Bảng điều khiển của bạn</div><h1>Một chỗ. Cả máy chủ.</h1><p>Bật máy chủ, quản lý người chơi và theo dõi bản lưu world.</p></div><div id="status" class="pill">Đang kiểm tra…</div></div>
+    <div class="address"><code id="address">Đang lấy địa chỉ kết nối…</code><button id="copy" type="button">Sao chép IP</button></div>
+    <p class="note">Minecraft Java · Thêm địa chỉ này trong Multiplayer → Add Server.</p>
+  </section>
+  <div id="message" role="status" aria-live="polite" hidden></div>
+  <section class="stats" aria-label="Trạng thái máy chủ">
+    <div class="stat"><small>Người chơi trực tuyến</small><strong id="players">—</strong></div>
+    <div class="stat"><small>Phiên bản Minecraft</small><strong id="version">—</strong></div>
+    <div class="stat"><small>Bản lưu world gần nhất</small><strong id="backup">—</strong></div>
+  </section>
+  <div class="columns">
+    <section class="card">
+      <h2>Cài đặt & người chơi</h2>
+      <form id="settings">
+        <div class="form-grid">
+          <div class="wide"><label for="motd">Tên hiển thị của máy chủ</label><input id="motd" name="MC_MOTD" maxlength="120" required></div>
+          <div class="wide"><label for="ops">Quản trị viên (OP)</label><input id="ops" name="MC_OP_PLAYERS" placeholder="binbeo,TuanKitDzai"><p class="note">Các tên cách nhau bằng dấu phẩy. OP được dùng lệnh quản trị trong game.</p></div>
+          <div class="wide"><label for="allowed">Bạn bè được phép vào</label><input id="allowed" name="MC_PLAYERS" placeholder="TenBan1,TenBan2"><p class="note">Quản trị viên cũng được tự động thêm vào danh sách cho phép.</p></div>
+          <div><label for="max">Số người chơi tối đa</label><input id="max" name="MC_MAX_PLAYERS" type="number" min="1" max="100" required></div>
+          <div><label for="whitelist">Danh sách cho phép</label><select id="whitelist" name="MC_WHITELIST"><option value="true">Bật — chỉ người có tên</option><option value="auto">Tự động</option><option value="false">Tắt — mọi người có thể vào</option></select></div>
+          <div><label for="mode">Chế độ chơi</label><select id="mode" name="MC_GAMEMODE"><option value="survival">Sinh tồn</option><option value="creative">Sáng tạo</option><option value="adventure">Phiêu lưu</option><option value="spectator">Khán giả</option></select></div>
+          <div><label for="difficulty">Độ khó</label><select id="difficulty" name="MC_DIFFICULTY"><option value="peaceful">Bình yên</option><option value="easy">Dễ</option><option value="normal">Bình thường</option><option value="hard">Khó</option></select></div>
+        </div>
+        <button type="submit" class="primary">Lưu cài đặt</button>
+        <p class="note">Sau khi lưu, bấm Khởi động lại để áp dụng. World hiện tại được giữ lại.</p>
+      </form>
+    </section>
+    <aside>
+      <section class="card"><h2>Điều khiển máy chủ</h2><div class="actions"><button data-action="start" class="primary">Bật máy chủ</button><button data-action="restart">Khởi động lại</button><button data-action="stop" class="danger">Tắt máy chủ</button></div><p class="note">Tắt và khởi động lại sẽ đợi máy chủ lưu world. Có thể mất 1–2 phút.</p><div class="links"><a id="actionsLink" target="_blank" rel="noopener">Nhật ký chạy ↗</a><a id="backupsLink" target="_blank" rel="noopener">Bản sao lưu ↗</a><a href="https://playit.gg/account/tunnels" target="_blank" rel="noopener">Đường hầm playit ↗</a></div></section>
+      <section class="card"><h2>Hoạt động gần đây</h2><div id="runs"><p>Đang tải…</p></div></section>
+      <section class="card"><h2>Lệnh cho binbeo</h2><p><code>/gamemode creative</code> — chế độ sáng tạo</p><p><code>/gamemode survival</code> — chế độ sinh tồn</p><p><code>/time set day</code> — chuyển sang ban ngày</p><p><code>/weather clear</code> — trời quang</p></section>
+    </aside>
+  </div>
+  <footer id="updated">Tự cập nhật mỗi 15 giây. Đóng bảng này không tắt máy chủ.</footer>
+</main>
+<dialog id="confirm"><h2 id="confirmTitle"></h2><p id="confirmText"></p><div class="actions"><button id="confirmYes" class="primary">Xác nhận</button><button id="confirmNo">Hủy</button></div></dialog>
+<script>
+const csrf='__CSRF_TOKEN__';
+const byId=id=>document.getElementById(id);
+let address='',initialised=false,pendingAction='',refreshing=false,editing=false;
+const labels={in_progress:'Đang chạy',queued:'Đang chờ',waiting:'Đang chờ',pending:'Đang chờ',success:'Hoàn tất',cancelled:'Đã dừng',failure:'Có lỗi',skipped:'Đã bỏ qua',timed_out:'Hết thời gian'};
+function message(text,error=false){byId('message').textContent=text;byId('message').hidden=!text;byId('message').classList.toggle('error',error)}
+function relative(date){if(!date)return'Chưa có';let mins=Math.max(0,Math.floor((Date.now()-Date.parse(date))/60000));return mins<1?'Vừa xong':mins<60?`${mins} phút trước`:`${Math.floor(mins/60)} giờ trước`}
+async function refresh(){
+  if(refreshing)return;refreshing=true;
+  try{
+    const response=await fetch('/api/state');const data=await response.json();if(!response.ok)throw Error(data.error);
+    address=data.address;byId('address').textContent=address||data.tunnel_error||'Chưa có địa chỉ';
+    const active=data.runs.some(run=>run.status!=='completed');
+    byId('status').textContent=data.minecraft.online?'● Đang trực tuyến':active?'◌ Đang chạy · chờ kết nối':'○ Đã tắt';byId('status').classList.toggle('online',data.minecraft.online);
+    byId('players').textContent=data.minecraft.online?`${data.minecraft.players} / ${data.minecraft.max_players}`:'—';
+    byId('version').textContent=data.minecraft.version||'—';byId('backup').textContent=relative(data.backup_at);byId('backup').title=data.backup_at?new Date(data.backup_at).toLocaleString('vi-VN'):'';
+    byId('repoLink').href=data.url;byId('actionsLink').href=data.url+'/actions/workflows/horizon-24-7.yml';byId('backupsLink').href=data.url+'/releases/tag/state-cache';
+    if(!initialised){const defaults={MC_MOTD:'Binbeo | Minecraft',MC_OP_PLAYERS:'binbeo',MC_PLAYERS:'',MC_MAX_PLAYERS:'20',MC_DIFFICULTY:'normal',MC_GAMEMODE:'survival',MC_WHITELIST:'auto'};for(const [key,value]of Object.entries(defaults)){byId('settings').elements[key].value=data.variables[key]??value}initialised=true}
+    byId('runs').replaceChildren();for(const run of data.runs){const row=document.createElement('div');row.className='run';const link=document.createElement('a');link.href=run.html_url;link.target='_blank';link.rel='noopener';link.textContent=`Lần chạy #${run.run_number}`;const status=document.createElement('span');status.textContent=labels[run.conclusion||run.status]||run.status;row.append(link,status);byId('runs').append(row)}
+    document.querySelectorAll('button[data-action],form button').forEach(button=>button.disabled=data.operation.running||editing);
+    if(data.operation.error)message(data.operation.error,true);else if(data.operation.message)message(data.operation.message);
+    byId('updated').textContent=`Cập nhật ${new Date(data.checked_at*1000).toLocaleTimeString('vi-VN')} · Tự cập nhật mỗi 15 giây · Đóng bảng này không tắt máy chủ.`;
+  }catch(error){message(error.message||'Không tải được trạng thái. Hãy thử tải lại trang.',true)}finally{refreshing=false}
+}
+async function send(action,values={}){
+  editing=true;document.querySelectorAll('button[data-action],form button').forEach(button=>button.disabled=true);
+  try{const response=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Manager-Token':csrf},body:JSON.stringify(values)});const data=await response.json();if(!response.ok)throw Error(data.error);message('Đã nhận thao tác. Đang xử lý…');}
+  catch(error){message(error.message,true)}finally{editing=false;await refresh()}
+}
+document.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.action;if(action==='start')return send(action);pendingAction=action;byId('confirmTitle').textContent=action==='stop'?'Tắt máy chủ?':'Khởi động lại máy chủ?';byId('confirmText').textContent=action==='stop'?'World sẽ được lưu và máy chủ ngừng chạy cho đến khi bạn bật lại.':'World sẽ được lưu. Người chơi có thể mất kết nối trong lúc khởi động lại.';byId('confirm').showModal()}));
+byId('confirmNo').addEventListener('click',()=>byId('confirm').close());byId('confirmYes').addEventListener('click',()=>{byId('confirm').close();send(pendingAction)});
+byId('settings').addEventListener('submit',event=>{event.preventDefault();send('settings',Object.fromEntries(new FormData(event.target)))});
+byId('copy').addEventListener('click',async()=>{if(!address)return;try{await navigator.clipboard.writeText(address);byId('copy').textContent='Đã sao chép';setTimeout(()=>byId('copy').textContent='Sao chép IP',1800)}catch{message('Địa chỉ: '+address)}});
+refresh();setInterval(refresh,15000);
+</script>
+</body>
+</html>

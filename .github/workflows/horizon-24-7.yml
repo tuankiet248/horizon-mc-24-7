@@ -52,7 +52,15 @@ jobs:
           fi
 
           if [[ "$INPUT_ACTION" == "stop" ]]; then
-            echo "[preflight] Stop requested — sending graceful cancel to active Horizon nodes..."
+            echo "[preflight] Stop requested — disabling auto-start and waiting for world save..."
+            gh variable set SERVER_ENABLED --body "false" -R "$REPO"
+            for attempt in {1..8}; do
+              active=$(gh run list -R "$REPO" -w "horizon-24-7.yml" -L 20 --json databaseId,status \
+                --jq "[.[] | select(.status != \"completed\" and .databaseId != $CURRENT_RUN_ID)] | length")
+              [[ "$active" -eq 0 ]] && break
+              sleep 15
+            done
+            # Compatibility fallback for a node started before management polling was installed.
             ids=$(gh run list -R "$REPO" -w "horizon-24-7.yml" -L 20 --json databaseId,status \
               --jq ".[] | select((.status == \"in_progress\" or .status == \"queued\" or .status == \"waiting\") and (.databaseId != $CURRENT_RUN_ID)) | .databaseId")
             for id in $ids; do
@@ -145,6 +153,11 @@ jobs:
         run: |
           if [[ -z "${GH_TOKEN:-}" ]]; then
             echo "WARNING: GH_PAT secret is not set; relying on 30-min cron watchdog instead of instant self-chain."
+            exit 0
+          fi
+          enabled=$(gh api "repos/$REPO/actions/variables/SERVER_ENABLED" --jq '.value')
+          if [[ "${enabled,,}" == "false" ]]; then
+            echo "[handover] Server disabled from management panel; not starting a successor."
             exit 0
           fi
           echo "[handover] Dispatching successor 350m Horizon runner on $REPO..."
